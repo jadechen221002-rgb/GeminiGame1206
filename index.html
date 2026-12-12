@@ -1,0 +1,1762 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#050811">
+    <meta name="description" content="3D 物理保齡球遊戲，支援 360° 全景與 WebXR VR，可離線遊玩。">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="霓虹保齡球">
+    <title>3D VR 全景霓虹保齡球館</title>
+    <!-- 引入 Tailwind CSS 以建構現代感 HUD 介面 -->
+    <!-- 引入 Three.js 與 Cannon.js 3D 物理引擎 -->
+    <script src="vendor/three.min.js"></script>
+    <script src="vendor/cannon.min.js"></script>
+    <!-- 引入 Google Fonts 科技感字體 -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&family=Orbitron:wght@600;800;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050811;
+            font-family: 'Noto Sans TC', sans-serif;
+            color: #ffffff;
+        }
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            touch-action: none;
+        }
+        .font-orbitron {
+            font-family: 'Orbitron', sans-serif;
+        }
+        /* 霓虹光暈特效 */
+        .neon-border {
+            box-shadow: 0 0 12px rgba(0, 243, 255, 0.35), inset 0 0 8px rgba(0, 243, 255, 0.2);
+            border: 1px solid rgba(0, 243, 255, 0.5);
+        }
+        .neon-pink-border {
+            box-shadow: 0 0 12px rgba(255, 0, 170, 0.4), inset 0 0 8px rgba(255, 0, 170, 0.2);
+            border: 1px solid rgba(255, 0, 170, 0.6);
+        }
+        .neon-text-cyan {
+            text-shadow: 0 0 8px rgba(0, 243, 255, 0.8), 0 0 18px rgba(0, 243, 255, 0.4);
+        }
+        .neon-text-pink {
+            text-shadow: 0 0 8px rgba(255, 0, 170, 0.8), 0 0 18px rgba(255, 0, 170, 0.5);
+        }
+        /* 玻璃擬態面板 */
+        .glass-panel {
+            background: rgba(10, 16, 32, 0.72);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+        /* 自訂滑桿樣式 */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #00f3ff;
+            box-shadow: 0 0 10px #00f3ff;
+            cursor: pointer;
+            margin-top: -7px;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 999px;
+        }
+        /* 動態提示文字動畫 */
+        @keyframes popBanner {
+            0% { transform: scale(0.5) translateY(20px); opacity: 0; }
+            20% { transform: scale(1.1) translateY(0); opacity: 1; }
+            80% { transform: scale(1) translateY(0); opacity: 1; }
+            100% { transform: scale(0.95) translateY(-15px); opacity: 0; }
+        }
+        .animate-banner {
+            animation: popBanner 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+    </style>
+
+    <style>*,:after,:before{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/*! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com*/*,:after,:before{box-sizing:border-box;border:0 solid #e5e7eb}:after,:before{--tw-content:""}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;-o-tab-size:4;tab-size:4;font-family:ui-sans-serif,system-ui,sans-serif,Apple Color Emoji,Segoe UI Emoji,Segoe UI Symbol,Noto Color Emoji;font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0}fieldset,legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::-moz-placeholder,textarea::-moz-placeholder{opacity:1;color:#9ca3af}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.container{width:100%}@media (min-width:640px){.container{max-width:640px}}@media (min-width:768px){.container{max-width:768px}}@media (min-width:1024px){.container{max-width:1024px}}@media (min-width:1280px){.container{max-width:1280px}}@media (min-width:1536px){.container{max-width:1536px}}.pointer-events-none{pointer-events:none}.pointer-events-auto{pointer-events:auto}.\!visible{visibility:visible!important}.visible{visibility:visible}.fixed{position:fixed}.absolute{position:absolute}.relative{position:relative}.inset-0{inset:0}.bottom-0{bottom:0}.left-0{left:0}.left-1\/2{left:50%}.top-0{top:0}.top-32{top:8rem}.z-10{z-index:10}.z-20{z-index:20}.z-30{z-index:30}.mx-auto{margin-left:auto;margin-right:auto}.my-1{margin-top:.25rem}.mb-1,.my-1{margin-bottom:.25rem}.mb-2{margin-bottom:.5rem}.mb-4{margin-bottom:1rem}.mb-5{margin-bottom:1.25rem}.ml-1{margin-left:.25rem}.ml-auto{margin-left:auto}.mt-1{margin-top:.25rem}.flex{display:flex}.grid{display:grid}.hidden{display:none}.h-6{height:1.5rem}.h-7{height:1.75rem}.h-8{height:2rem}.h-full{height:100%}.w-0{width:0}.w-full{width:100%}.max-w-2xl{max-width:42rem}.max-w-4xl{max-width:56rem}.max-w-md{max-width:28rem}.flex-1{flex:1 1 0%}.-translate-x-1\/2{--tw-translate-x:-50%}.-translate-x-1\/2,.transform{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.cursor-pointer{cursor:pointer}.resize{resize:both}.grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.items-center{align-items:center}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-1{gap:.25rem}.gap-1\.5{gap:.375rem}.gap-2{gap:.5rem}.divide-x>:not([hidden])~:not([hidden]){--tw-divide-x-reverse:0;border-right-width:calc(1px*var(--tw-divide-x-reverse));border-left-width:calc(1px*(1 - var(--tw-divide-x-reverse)))}.divide-cyan-500\/30>:not([hidden])~:not([hidden]){border-color:rgba(6,182,212,.3)}.overflow-hidden{overflow:hidden}.rounded-2xl{border-radius:1rem}.rounded-3xl{border-radius:1.5rem}.rounded-full{border-radius:9999px}.rounded-lg{border-radius:.5rem}.rounded-xl{border-radius:.75rem}.border{border-width:1px}.border-b{border-bottom-width:1px}.border-l{border-left-width:1px}.border-cyan-400\/50{border-color:rgba(34,211,238,.5)}.border-cyan-500\/20{border-color:rgba(6,182,212,.2)}.border-cyan-500\/30{border-color:rgba(6,182,212,.3)}.border-cyan-500\/40{border-color:rgba(6,182,212,.4)}.border-pink-500\/30{border-color:rgba(236,72,153,.3)}.border-red-500\/50{border-color:rgba(239,68,68,.5)}.border-slate-600{--tw-border-opacity:1;border-color:rgb(71 85 105/var(--tw-border-opacity,1))}.border-slate-700\/80{border-color:rgba(51,65,85,.8)}.bg-black\/75{background-color:rgba(0,0,0,.75)}.bg-cyan-500\/20{background-color:rgba(6,182,212,.2)}.bg-slate-900\/40{background-color:rgba(15,23,42,.4)}.bg-slate-900\/60{background-color:rgba(15,23,42,.6)}.bg-slate-900\/80{background-color:rgba(15,23,42,.8)}.bg-slate-950{--tw-bg-opacity:1;background-color:rgb(2 6 23/var(--tw-bg-opacity,1))}.bg-slate-950\/60{background-color:rgba(2,6,23,.6)}.bg-slate-950\/80{background-color:rgba(2,6,23,.8)}.bg-gradient-to-b{background-image:linear-gradient(to bottom,var(--tw-gradient-stops))}.bg-gradient-to-r{background-image:linear-gradient(to right,var(--tw-gradient-stops))}.from-cyan-300{--tw-gradient-from:#67e8f9 var(--tw-gradient-from-position);--tw-gradient-to:rgba(103,232,249,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}.from-cyan-400{--tw-gradient-from:#22d3ee var(--tw-gradient-from-position);--tw-gradient-to:rgba(34,211,238,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}.from-cyan-500{--tw-gradient-from:#06b6d4 var(--tw-gradient-from-position);--tw-gradient-to:rgba(6,182,212,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}.from-pink-500{--tw-gradient-from:#ec4899 var(--tw-gradient-from-position);--tw-gradient-to:rgba(236,72,153,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}.from-pink-950\/50{--tw-gradient-from:rgba(80,7,36,.5) var(--tw-gradient-from-position);--tw-gradient-to:rgba(80,7,36,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}.via-purple-500{--tw-gradient-to:rgba(168,85,247,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),#a855f7 var(--tw-gradient-via-position),var(--tw-gradient-to)}.via-white{--tw-gradient-to:hsla(0,0%,100%,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),#fff var(--tw-gradient-via-position),var(--tw-gradient-to)}.to-amber-400{--tw-gradient-to:#fbbf24 var(--tw-gradient-to-position)}.to-blue-600{--tw-gradient-to:#2563eb var(--tw-gradient-to-position)}.to-cyan-500{--tw-gradient-to:#06b6d4 var(--tw-gradient-to-position)}.to-pink-400{--tw-gradient-to:#f472b6 var(--tw-gradient-to-position)}.to-pink-500{--tw-gradient-to:#ec4899 var(--tw-gradient-to-position)}.to-slate-900\/80{--tw-gradient-to:rgba(15,23,42,.8) var(--tw-gradient-to-position)}.bg-clip-text{-webkit-background-clip:text;background-clip:text}.p-1{padding:.25rem}.p-1\.5{padding:.375rem}.p-2\.5{padding:.625rem}.p-3{padding:.75rem}.p-4{padding:1rem}.p-6{padding:1.5rem}.px-2\.5{padding-left:.625rem;padding-right:.625rem}.px-3{padding-left:.75rem;padding-right:.75rem}.px-4{padding-left:1rem;padding-right:1rem}.px-6{padding-left:1.5rem;padding-right:1.5rem}.py-0\.5{padding-top:.125rem;padding-bottom:.125rem}.py-1{padding-top:.25rem;padding-bottom:.25rem}.py-1\.5{padding-top:.375rem;padding-bottom:.375rem}.py-2\.5{padding-top:.625rem;padding-bottom:.625rem}.py-3{padding-top:.75rem;padding-bottom:.75rem}.text-center{text-align:center}.text-2xl{font-size:1.5rem;line-height:2rem}.text-3xl{font-size:1.875rem;line-height:2.25rem}.text-4xl{font-size:2.25rem;line-height:2.5rem}.text-5xl{font-size:3rem;line-height:1}.text-\[10px\]{font-size:10px}.text-base{font-size:1rem;line-height:1.5rem}.text-lg{font-size:1.125rem;line-height:1.75rem}.text-sm{font-size:.875rem;line-height:1.25rem}.text-xs{font-size:.75rem;line-height:1rem}.font-black{font-weight:900}.font-bold{font-weight:700}.uppercase{text-transform:uppercase}.tracking-wider{letter-spacing:.05em}.tracking-widest{letter-spacing:.1em}.text-amber-300{--tw-text-opacity:1;color:rgb(252 211 77/var(--tw-text-opacity,1))}.text-cyan-200{--tw-text-opacity:1;color:rgb(165 243 252/var(--tw-text-opacity,1))}.text-cyan-300{--tw-text-opacity:1;color:rgb(103 232 249/var(--tw-text-opacity,1))}.text-cyan-400{--tw-text-opacity:1;color:rgb(34 211 238/var(--tw-text-opacity,1))}.text-pink-300{--tw-text-opacity:1;color:rgb(249 168 212/var(--tw-text-opacity,1))}.text-pink-400{--tw-text-opacity:1;color:rgb(244 114 182/var(--tw-text-opacity,1))}.text-red-300{--tw-text-opacity:1;color:rgb(252 165 165/var(--tw-text-opacity,1))}.text-slate-300{--tw-text-opacity:1;color:rgb(203 213 225/var(--tw-text-opacity,1))}.text-slate-400{--tw-text-opacity:1;color:rgb(148 163 184/var(--tw-text-opacity,1))}.text-slate-950{--tw-text-opacity:1;color:rgb(2 6 23/var(--tw-text-opacity,1))}.text-transparent{color:transparent}.text-white{--tw-text-opacity:1;color:rgb(255 255 255/var(--tw-text-opacity,1))}.shadow{--tw-shadow:0 1px 3px 0 rgba(0,0,0,.1),0 1px 2px -1px rgba(0,0,0,.1);--tw-shadow-colored:0 1px 3px 0 var(--tw-shadow-color),0 1px 2px -1px var(--tw-shadow-color)}.shadow,.shadow-2xl{box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.shadow-2xl{--tw-shadow:0 25px 50px -12px rgba(0,0,0,.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color)}.shadow-\[0_0_20px_rgba\(0\2c 243\2c 255\2c 0\.5\)\]{--tw-shadow:0 0 20px rgba(0,243,255,.5);--tw-shadow-colored:0 0 20px var(--tw-shadow-color)}.shadow-\[0_0_20px_rgba\(0\2c 243\2c 255\2c 0\.5\)\],.shadow-lg{box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.shadow-lg{--tw-shadow:0 10px 15px -3px rgba(0,0,0,.1),0 4px 6px -4px rgba(0,0,0,.1);--tw-shadow-colored:0 10px 15px -3px var(--tw-shadow-color),0 4px 6px -4px var(--tw-shadow-color)}.outline{outline-style:solid}.blur{--tw-blur:blur(8px)}.blur,.drop-shadow{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.drop-shadow{--tw-drop-shadow:drop-shadow(0 1px 2px rgba(0,0,0,.1)) drop-shadow(0 1px 1px rgba(0,0,0,.06))}.filter{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.backdrop-blur-md{--tw-backdrop-blur:blur(12px)}.backdrop-blur-md,.backdrop-filter{-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.transition{transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,-webkit-backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter,-webkit-backdrop-filter;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:.15s}.transition-none{transition-property:none}.hover\:bg-cyan-900\/50:hover{background-color:rgba(22,78,99,.5)}.hover\:bg-pink-900\/50:hover{background-color:rgba(131,24,67,.5)}.hover\:bg-red-900\/50:hover{background-color:rgba(127,29,29,.5)}.hover\:bg-slate-800:hover{--tw-bg-opacity:1;background-color:rgb(30 41 59/var(--tw-bg-opacity,1))}.hover\:from-cyan-400:hover{--tw-gradient-from:#22d3ee var(--tw-gradient-from-position);--tw-gradient-to:rgba(34,211,238,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}.hover\:to-blue-500:hover{--tw-gradient-to:#3b82f6 var(--tw-gradient-to-position)}.hover\:opacity-90:hover{opacity:.9}.active\:scale-95:active{--tw-scale-x:.95;--tw-scale-y:.95;transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}@media (min-width:640px){.sm\:mb-3{margin-bottom:.75rem}.sm\:w-auto{width:auto}.sm\:flex-1{flex:1 1 0%}.sm\:flex-row{flex-direction:row}.sm\:gap-2{gap:.5rem}.sm\:gap-3{gap:.75rem}.sm\:p-4{padding:1rem}.sm\:px-2\.5{padding-left:.625rem;padding-right:.625rem}.sm\:px-3{padding-left:.75rem;padding-right:.75rem}.sm\:py-1\.5{padding-top:.375rem;padding-bottom:.375rem}.sm\:text-3xl{font-size:1.875rem;line-height:2.25rem}.sm\:text-5xl{font-size:3rem;line-height:1}.sm\:text-base{font-size:1rem;line-height:1.5rem}.sm\:text-lg{font-size:1.125rem;line-height:1.75rem}.sm\:text-sm{font-size:.875rem;line-height:1.25rem}.sm\:text-xl{font-size:1.25rem;line-height:1.75rem}.sm\:text-xs{font-size:.75rem;line-height:1rem}}</style>
+    <style>
+        /* ===== RWD 版面 ===== */
+        body, html { height: 100dvh; overscroll-behavior: none; }
+        button { touch-action: manipulation; }
+        button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+        #hud-top {
+            padding: calc(env(safe-area-inset-top, 0px) + 8px) calc(env(safe-area-inset-right, 0px) + 8px) 0 calc(env(safe-area-inset-left, 0px) + 8px);
+        }
+        #controls-panel {
+            padding: 0 calc(env(safe-area-inset-right, 0px) + 8px) calc(env(safe-area-inset-bottom, 0px) + 8px) calc(env(safe-area-inset-left, 0px) + 8px);
+        }
+        .tool-btn { min-width: 40px; min-height: 40px; justify-content: center; align-items: center; display: inline-flex; }
+        .tool-btn[hidden] { display: none; }
+        #scoreboard-grid { grid-template-columns: repeat(9, minmax(0, 1fr)) minmax(0, 1.5fr) minmax(0, 1.25fr); }
+        .slider-box { min-width: 0; }
+        input[type=range] { height: 28px; touch-action: none; }
+        input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: #00f3ff; }
+        input[type=range]::-moz-range-track { height: 6px; border-radius: 999px; background: rgba(255,255,255,.2); }
+        #btn-throw { touch-action: none; -webkit-touch-callout: none; min-height: 44px; }
+        #panorama-hint { top: calc(var(--hud-h, 140px) + 8px); width: max-content; max-width: calc(100% - 24px); text-align: center; }
+        #gameover-modal { overflow-y: auto; }
+        #gameover-modal > div { margin: auto; }
+        @media (pointer: coarse) { .kbd { display: none; } }
+
+        /* 手機直向與窄螢幕 */
+        @media (max-width: 639px) {
+            .btn-label, #app-title, #control-tip, .long-label { display: none; }
+            #scoreboard-grid .text-xs { font-size: 11px; line-height: 16px; }
+            #controls-panel .panel-box { padding: 10px; }
+            .slider-box { padding: 6px 8px; }
+            #banner-title { font-size: 1.75rem; line-height: 2.25rem; }
+        }
+        /* 手機橫向：高度不足，工具列與計分板併排、控制面板壓成一列 */
+        @media (orientation: landscape) and (max-height: 520px) {
+            #hud-top { flex-direction: row-reverse; align-items: flex-start; }
+            #toolbar { flex: none; flex-wrap: nowrap; }
+            #scoreboard-wrap { flex: 1; min-width: 0; max-width: none; }
+            .btn-label, #app-title, #title-chip, #control-tip, .long-label { display: none; }
+            #controls-panel .panel-box { max-width: 56rem; padding: 6px 10px; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); column-gap: 10px; align-items: end; }
+            #turn-row { grid-column: 1 / -1; margin-bottom: 2px; }
+            #sliders { margin-bottom: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .slider-box { padding: 4px 8px; }
+            #action-row { flex-direction: column; gap: 4px; }
+            #action-row > div:first-child { width: 100%; flex: none; height: 22px; padding: 2px; }
+            #btn-throw { width: 100%; padding-top: 6px; padding-bottom: 6px; min-height: 38px; }
+            #banner-title { font-size: 1.75rem; line-height: 2.25rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D 渲染畫布容器 -->
+    <div id="canvas-container"></div>
+
+    <!-- 頂部 HUD：標題、計分板與功能按鈕 -->
+    <div id="hud-top" class="fixed top-0 left-0 w-full z-10 pointer-events-none flex flex-col gap-2">
+        <!-- 頂部控制列 -->
+        <div id="toolbar" class="flex flex-wrap items-center justify-between gap-2 pointer-events-auto">
+            <div id="title-chip" class="flex items-center gap-2 glass-panel px-3 py-1.5 rounded-xl neon-border">
+                <span class="text-cyan-400 text-lg sm:text-xl">🎳</span>
+                <h1 id="app-title" class="text-sm sm:text-lg font-black tracking-wider bg-gradient-to-r from-cyan-300 via-white to-pink-400 bg-clip-text text-transparent">
+                    NEON VR BOWLING
+                </h1>
+            </div>
+
+            <!-- 視角與系統按鈕群 -->
+            <div class="flex items-center gap-1.5 sm:gap-2 ml-auto">
+                <button id="btn-cam-mode" aria-label="切換視角" class="tool-btn glass-panel hover:bg-cyan-900/50 active:scale-95 transition px-2.5 sm:px-3 py-1.5 rounded-xl neon-border text-xs sm:text-sm font-bold text-cyan-300 flex items-center gap-1">
+                    <span id="cam-mode-icon">🎥</span>
+                    <span id="cam-mode-text" class="btn-label">視角：投球追蹤</span>
+                </button>
+                <button id="btn-vr" aria-label="VR 模式" class="tool-btn glass-panel hover:bg-pink-900/50 active:scale-95 transition px-2.5 sm:px-3 py-1.5 rounded-xl neon-pink-border text-xs sm:text-sm font-bold text-pink-300 flex items-center gap-1">
+                    <span>🥽</span>
+                    <span id="vr-btn-text" class="btn-label">進入 VR 模式</span>
+                </button>
+                <button id="btn-sound" aria-label="音效開關" class="tool-btn glass-panel hover:bg-slate-800 active:scale-95 transition p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl border border-slate-600 text-xs sm:text-sm" title="音效開關">
+                    🔊
+                </button>
+                <button id="btn-restart" aria-label="重新開局" class="tool-btn glass-panel hover:bg-red-900/50 active:scale-95 transition px-2.5 sm:px-3 py-1.5 rounded-xl border border-red-500/50 text-xs sm:text-sm font-bold text-red-300">
+                    <span aria-hidden="true">↻</span><span class="btn-label ml-1">重新開局</span>
+                </button>
+                <button id="btn-install" hidden aria-label="安裝應用程式" class="tool-btn glass-panel neon-border rounded-xl px-2.5 text-xs sm:text-sm font-bold text-cyan-300">
+                    <span aria-hidden="true">📲</span><span class="btn-label ml-1">安裝</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 10 局標準保齡球計分板 -->
+        <div id="scoreboard-wrap" class="w-full max-w-4xl mx-auto glass-panel rounded-xl neon-border overflow-hidden pointer-events-auto">
+            <div id="scoreboard-grid" class="grid text-center divide-x divide-cyan-500/30">
+                <!-- 由 JS 動態生成 10 局 + 總分欄位 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 中央動態大字提示 (STRIKE / SPARE / GUTTER / 提示) -->
+    <div id="banner-container" class="fixed inset-0 pointer-events-none z-20 flex items-center justify-center">
+        <div id="event-banner" class="hidden text-center px-6 py-3 rounded-2xl glass-panel neon-pink-border">
+            <div id="banner-title" class="text-3xl sm:text-5xl font-black font-orbitron neon-text-pink tracking-widest">STRIKE!</div>
+            <div id="banner-sub" class="text-sm sm:text-lg font-bold text-cyan-300 mt-1">全倒！太神啦！</div>
+        </div>
+    </div>
+
+    <!-- 360 全景環顧提示標籤 -->
+    <div id="panorama-hint" class="hidden fixed top-32 left-1/2 -translate-x-1/2 z-10 pointer-events-none glass-panel px-4 py-1.5 rounded-full border border-cyan-400/50 text-xs sm:text-sm text-cyan-200 shadow-lg">
+        🌐 360° 全景模式：按住滑鼠或單指拖曳即可環顧整座霓虹保齡球館
+    </div>
+
+    <!-- 底部投球控制面板 -->
+    <div id="controls-panel" class="fixed bottom-0 left-0 w-full z-10 pointer-events-none">
+        <div class="panel-box max-w-2xl mx-auto glass-panel rounded-2xl neon-border p-3 sm:p-4 pointer-events-auto shadow-2xl">
+            <!-- 狀態與操作指引列 -->
+            <div id="turn-row" class="flex items-center justify-between text-xs sm:text-sm mb-2">
+                <span id="turn-status" class="font-bold text-cyan-300">第 1 局 - 第 1 球</span>
+                <span id="control-tip" class="text-slate-300">調整站位與弧線，長按投球蓄力</span>
+            </div>
+
+            <!-- 三項參數調整控制項 -->
+            <div id="sliders" class="grid grid-cols-2 gap-2 sm:gap-3 mb-2 sm:mb-3">
+                <!-- 1. 左右站位調整 -->
+                <div class="slider-box bg-slate-900/60 p-2.5 rounded-xl border border-slate-700/80">
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300 font-bold">站位<span class="kbd long-label"> (A / D)</span></span>
+                        <span id="pos-val" class="font-orbitron text-cyan-400">中央</span>
+                    </div>
+                    <input id="slider-pos" type="range" min="-0.85" max="0.85" step="0.01" value="0" class="w-full">
+                </div>
+
+                <!-- 2. 投球角度與旋轉弧線 -->
+                <div class="slider-box bg-slate-900/60 p-2.5 rounded-xl border border-slate-700/80">
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300 font-bold">弧線<span class="kbd long-label"> (← / →)</span></span>
+                        <span id="spin-val" class="font-orbitron text-pink-400">直線 0°</span>
+                    </div>
+                    <input id="slider-spin" type="range" min="-1" max="1" step="0.02" value="0" class="w-full">
+                </div>
+            </div>
+
+            <!-- 3. 蓄力條與投球按鈕 -->
+            <div id="action-row" class="flex flex-col sm:flex-row items-center gap-2 sm:gap-3">
+                <!-- 力量指示條 -->
+                <div class="w-full sm:flex-1 bg-slate-950 h-8 rounded-xl border border-cyan-500/40 p-1 relative overflow-hidden">
+                    <div id="power-bar-fill" class="h-full w-0 rounded-lg bg-gradient-to-r from-cyan-400 via-purple-500 to-pink-500 transition-none"></div>
+                    <div class="absolute inset-0 flex items-center justify-between px-3 text-xs font-orbitron font-bold pointer-events-none">
+                        <span class="text-white drop-shadow">POWER 蓄力</span>
+                        <span id="power-pct" class="text-cyan-200">0%</span>
+                    </div>
+                </div>
+
+                <!-- 投球按鈕 -->
+                <button id="btn-throw" class="w-full sm:w-auto px-6 py-2.5 rounded-xl font-black text-sm sm:text-base tracking-wider bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 active:scale-95 text-slate-950 shadow-[0_0_20px_rgba(0,243,255,0.5)] transition cursor-pointer">
+                    按住蓄力投球<span class="kbd"> (SPACE)</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 遊戲結束結算 Modal -->
+    <div id="gameover-modal" class="hidden fixed inset-0 z-30 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="glass-panel neon-pink-border rounded-3xl max-w-md w-full p-6 text-center shadow-2xl">
+            <div class="text-4xl mb-2">🏆</div>
+            <h2 class="text-2xl sm:text-3xl font-black font-orbitron neon-text-cyan mb-1">GAME COMPLETE</h2>
+            <p class="text-slate-300 text-sm mb-4">10 局全數完成！最終成績出爐</p>
+            <div class="bg-slate-900/80 rounded-2xl p-4 border border-cyan-500/30 mb-5">
+                <div class="text-xs text-cyan-400 font-bold uppercase tracking-widest">FINAL SCORE 總分</div>
+                <div id="final-score-display" class="text-5xl font-black font-orbitron text-white my-1 neon-text-pink">0</div>
+                <div id="final-rank-text" class="text-sm font-bold text-amber-300 mt-1">稱號：保齡球新星</div>
+            </div>
+            <button id="btn-modal-restart" class="w-full py-3 rounded-xl font-black text-base bg-gradient-to-r from-pink-500 to-cyan-500 text-slate-950 hover:opacity-90 active:scale-95 transition shadow-lg">
+                再來一局
+            </button>
+        </div>
+    </div>
+
+    <script>
+    /**
+     * ============================================================================
+     * 3D VR 全景霓虹保齡球館 (Three.js + Cannon.js + WebXR + Web Audio API)
+     * ============================================================================
+     */
+
+    // --- 1. Web Audio API 合成音效系統 (無需外部音檔) ---
+    class SoundEngine {
+        constructor() {
+            this.ctx = null;
+            this.enabled = true;
+            this.rollGain = null;
+            this.rollFilter = null;
+            this.isRolling = false;
+        }
+
+        init() {
+            if (!this.ctx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                this.ctx = new AudioContext();
+            }
+            if (this.ctx.state === 'suspended') {
+                this.ctx.resume();
+            }
+        }
+
+        toggle() {
+            this.enabled = !this.enabled;
+            if (!this.enabled) this.stopRoll();
+            return this.enabled;
+        }
+
+        // 開始播放保齡球在木質球道滾動的低頻轟鳴聲
+        startRoll() {
+            if (!this.enabled) return;
+            this.init();
+            this.stopRoll();
+
+            const bufferSize = this.ctx.sampleRate * 2;
+            const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+
+            const noise = this.ctx.createBufferSource();
+            noise.buffer = buffer;
+            noise.loop = true;
+
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(140, this.ctx.currentTime);
+
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(0.01, this.ctx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.28, this.ctx.currentTime + 0.2);
+
+            noise.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.ctx.destination);
+
+            noise.start();
+            this.rollSource = noise;
+            this.rollGain = gain;
+            this.rollFilter = filter;
+            this.isRolling = true;
+        }
+
+        // 依據球速動態調整滾動音效頻率與音量
+        updateRoll(speed) {
+            if (!this.isRolling || !this.rollFilter || !this.rollGain) return;
+            const norm = Math.min(Math.max(speed / 22, 0), 1);
+            this.rollFilter.frequency.setTargetAtTime(80 + norm * 160, this.ctx.currentTime, 0.05);
+            this.rollGain.gain.setTargetAtTime(norm * 0.3, this.ctx.currentTime, 0.05);
+        }
+
+        stopRoll() {
+            if (this.rollSource) {
+                try { this.rollSource.stop(); } catch (e) {}
+                this.rollSource = null;
+            }
+            this.isRolling = false;
+        }
+
+        // 球瓶撞擊清脆木頭敲擊聲
+        playPinHit(intensity = 1) {
+            if (!this.enabled) return;
+            this.init();
+            const now = this.ctx.currentTime;
+            const vol = Math.min(Math.max(intensity, 0.1), 1.0);
+
+            // 雙振盪器模擬硬木撞擊共鳴
+            [680 + Math.random() * 180, 1180 + Math.random() * 240].forEach((freq, idx) => {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = idx === 0 ? 'triangle' : 'sine';
+                osc.frequency.setValueAtTime(freq, now);
+                osc.frequency.exponentialRampToValueAtTime(freq * 0.45, now + 0.14);
+
+                gain.gain.setValueAtTime(vol * (idx === 0 ? 0.35 : 0.2), now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.16);
+            });
+        }
+
+        // 全倒 / 補中 霓虹和弦慶祝音效
+        playFanfare(isStrike = true) {
+            if (!this.enabled) return;
+            this.init();
+            const now = this.ctx.currentTime;
+            const notes = isStrike ? [523.25, 659.25, 783.99, 1046.50] : [440, 554.37, 659.25];
+            notes.forEach((freq, i) => {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                const startTime = now + i * 0.09;
+                osc.frequency.setValueAtTime(freq, startTime);
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(2200, startTime);
+
+                gain.gain.setValueAtTime(0.14, startTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.55);
+
+                osc.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(startTime);
+                osc.stop(startTime + 0.6);
+            });
+        }
+
+        // 洗溝低沉音效
+        playGutter() {
+            if (!this.enabled) return;
+            this.init();
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(150, now);
+            osc.frequency.linearRampToValueAtTime(65, now + 0.45);
+            gain.gain.setValueAtTime(0.18, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.5);
+        }
+    }
+
+    const sound = new SoundEngine();
+
+    // --- 2. 標準 10 局保齡球計分邏輯 ---
+    class BowlingScorer {
+        constructor() {
+            this.reset();
+        }
+
+        reset() {
+            this.rolls = []; // 記錄每一次投球擊倒的瓶數
+            this.frames = Array.from({ length: 10 }, () => ({
+                r1: null,
+                r2: null,
+                r3: null,
+                cumulative: null
+            }));
+            this.currentFrame = 0; // 0 ~ 9
+            this.rollInFrame = 0;  // 0, 1, (第10局可有 2)
+            this.gameOver = false;
+        }
+
+        // 記錄單次投球擊倒瓶數
+        recordRoll(pinsDown) {
+            if (this.gameOver) return;
+            this.rolls.push(pinsDown);
+            const f = this.frames[this.currentFrame];
+
+            if (this.currentFrame < 9) {
+                // 第 1 ~ 9 局
+                if (this.rollInFrame === 0) {
+                    f.r1 = pinsDown;
+                    if (pinsDown === 10) {
+                        // Strike 全倒直接進下一局
+                        this.currentFrame++;
+                        this.rollInFrame = 0;
+                    } else {
+                        this.rollInFrame = 1;
+                    }
+                } else {
+                    f.r2 = pinsDown;
+                    this.currentFrame++;
+                    this.rollInFrame = 0;
+                }
+            } else {
+                // 第 10 局特殊規則
+                if (this.rollInFrame === 0) {
+                    f.r1 = pinsDown;
+                    this.rollInFrame = 1;
+                } else if (this.rollInFrame === 1) {
+                    f.r2 = pinsDown;
+                    if (f.r1 === 10 || (f.r1 + f.r2 === 10)) {
+                        // 獲得第 3 球獎勵
+                        this.rollInFrame = 2;
+                    } else {
+                        this.gameOver = true;
+                    }
+                } else {
+                    f.r3 = pinsDown;
+                    this.gameOver = true;
+                }
+            }
+            this.calculateScores();
+        }
+
+        // 依據標準保齡球規則計算累計分數
+        calculateScores() {
+            let rollIndex = 0;
+            let runningTotal = 0;
+
+            for (let frame = 0; frame < 10; frame++) {
+                const f = this.frames[frame];
+                if (rollIndex >= this.rolls.length) {
+                    f.cumulative = null;
+                    continue;
+                }
+
+                if (frame < 9) {
+                    if (this.rolls[rollIndex] === 10) {
+                        // Strike：10 + 後兩球
+                        if (rollIndex + 2 < this.rolls.length) {
+                            runningTotal += 10 + this.rolls[rollIndex + 1] + this.rolls[rollIndex + 2];
+                            f.cumulative = runningTotal;
+                        } else {
+                            f.cumulative = null;
+                        }
+                        rollIndex += 1;
+                    } else if (rollIndex + 1 < this.rolls.length) {
+                        const frameSum = this.rolls[rollIndex] + this.rolls[rollIndex + 1];
+                        if (frameSum === 10) {
+                            // Spare：10 + 後一球
+                            if (rollIndex + 2 < this.rolls.length) {
+                                runningTotal += 10 + this.rolls[rollIndex + 2];
+                                f.cumulative = runningTotal;
+                            } else {
+                                f.cumulative = null;
+                            }
+                        } else {
+                            runningTotal += frameSum;
+                            f.cumulative = runningTotal;
+                        }
+                        rollIndex += 2;
+                    } else {
+                        f.cumulative = null;
+                        rollIndex += 1;
+                    }
+                } else {
+                    // 第 10 局加總
+                    const neededRolls = (f.r1 === 10 || (f.r1 !== null && f.r2 !== null && f.r1 + f.r2 === 10)) ? 3 : 2;
+                    const available = this.rolls.length - rollIndex;
+                    if (available >= neededRolls) {
+                        let sum = 0;
+                        for (let k = 0; k < neededRolls; k++) sum += this.rolls[rollIndex + k];
+                        runningTotal += sum;
+                        f.cumulative = runningTotal;
+                    } else {
+                        f.cumulative = null;
+                    }
+                }
+            }
+        }
+
+        getTotalScore() {
+            for (let i = 9; i >= 0; i--) {
+                if (this.frames[i].cumulative !== null) return this.frames[i].cumulative;
+            }
+            return 0;
+        }
+    }
+
+    // --- 3. 全局遊戲狀態與常數 ---
+    const LANE_WIDTH = 1.06;      // 標準球道寬度 (公尺比例)
+    const LANE_LENGTH = 18.5;     // 球道長度
+    const GUTTER_WIDTH = 0.24;
+    const BALL_RADIUS = 0.115;
+    const PIN_START_Z = -16.5;    // 1號瓶 Z 座標
+    const BALL_START_Z = 1.4;     // 發球點 Z 座標
+
+    const scorer = new BowlingScorer();
+
+    const gameState = {
+        phase: 'AIMING', // 'AIMING' | 'CHARGING' | 'ROLLING' | 'SETTLING' | 'GAMEOVER'
+        ballPosX: 0,
+        ballSpin: 0,
+        chargePower: 0,
+        chargeDir: 1,
+        cameraMode: 'FOLLOW', // 'FOLLOW' (投球追蹤) | 'PANORAMA' (360° 全景環顧)
+        isInVR: false,
+        cameraShake: 0,
+        lastHitSoundTime: 0,
+        rollStartTime: 0,
+        settleTimer: 0,
+        inGutter: false
+    };
+
+    // --- 4. Three.js 場景、攝影機與 WebXR 設置 ---
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x060916);
+    scene.fog = new THREE.FogExp2(0x060916, 0.022);
+
+    const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.05, 100);
+    // 使用 cameraRig 包裝攝影機，讓 VR 頭顯與桌面端視角都能精準定位
+    const cameraRig = new THREE.Group();
+    cameraRig.position.set(0, 1.45, 3.1);
+    cameraRig.add(camera);
+    scene.add(cameraRig);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.xr.enabled = true;
+    container.appendChild(renderer.domElement);
+
+    // --- 5. Cannon.js 物理世界設置 ---
+    const world = new CANNON.World();
+    world.gravity.set(0, -9.82, 0);
+    world.broadphase = new CANNON.NaiveBroadphase();
+    world.solver.iterations = 12;
+    world.allowSleep = true;
+
+    // 物理材質定義
+    const laneMatPhys = new CANNON.Material('lane');
+    const ballMatPhys = new CANNON.Material('ball');
+    const pinMatPhys = new CANNON.Material('pin');
+
+    world.addContactMaterial(new CANNON.ContactMaterial(laneMatPhys, ballMatPhys, {
+        friction: 0.08,
+        restitution: 0.15
+    }));
+    world.addContactMaterial(new CANNON.ContactMaterial(laneMatPhys, pinMatPhys, {
+        friction: 0.35,
+        restitution: 0.25
+    }));
+    world.addContactMaterial(new CANNON.ContactMaterial(ballMatPhys, pinMatPhys, {
+        friction: 0.15,
+        restitution: 0.55
+    }));
+    world.addContactMaterial(new CANNON.ContactMaterial(pinMatPhys, pinMatPhys, {
+        friction: 0.2,
+        restitution: 0.5
+    }));
+
+    // --- 6. 程序化紋理生成 (木質反光球道、球瓶紅環貼圖、霓虹環境) ---
+    function createWoodLaneTexture() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 1024;
+        const ctx = canvas.getContext('2d');
+
+        // 溫暖楓木底色漸層
+        const grad = ctx.createLinearGradient(0, 0, 512, 0);
+        grad.addColorStop(0, '#c48a47');
+        grad.addColorStop(0.5, '#e0a963');
+        grad.addColorStop(1, '#c48a47');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 512, 1024);
+
+        // 繪製 39 條標準木板條紋
+        const boards = 39;
+        const bw = 512 / boards;
+        for (let i = 0; i < boards; i++) {
+            ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(60,30,5,0.08)';
+            ctx.fillRect(i * bw, 0, bw, 1024);
+            ctx.strokeStyle = 'rgba(70,35,10,0.22)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(i * bw, 0);
+            ctx.lineTo(i * bw, 1024);
+            ctx.stroke();
+        }
+
+        // 犯規線 (Foul Line)
+        ctx.fillStyle = '#ff1e56';
+        ctx.fillRect(0, 910, 512, 10);
+
+        // 球道瞄準點 (Dots)
+        ctx.fillStyle = '#2b1605';
+        for (let i = -3; i <= 3; i++) {
+            const x = 256 + i * 54;
+            ctx.beginPath();
+            ctx.arc(x, 820, 6, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // 球道標準 V 型瞄準箭頭 (Arrows)
+        ctx.fillStyle = '#1d0e03';
+        for (let i = -3; i <= 3; i++) {
+            const x = 256 + i * 54;
+            const y = 660 - Math.abs(i) * 18;
+            ctx.beginPath();
+            ctx.moveTo(x, y - 22);
+            ctx.lineTo(x - 10, y + 12);
+            ctx.lineTo(x, y + 4);
+            ctx.lineTo(x + 10, y + 12);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.anisotropy = 8;
+        return tex;
+    }
+
+    function createPinTexture() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+        // 珍珠白瓶身
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(0, 0, 256, 256);
+        // 經典雙紅頸環
+        ctx.fillStyle = '#e11d48';
+        ctx.fillRect(0, 68, 256, 14);
+        ctx.fillRect(0, 90, 256, 10);
+        return new THREE.CanvasTexture(canvas);
+    }
+
+    // --- 7. 打造 3D 霓虹現代保齡球館全景環境 ---
+    function buildBowlingAlleyEnvironment() {
+        const envGroup = new THREE.Group();
+
+        // A. 主球道 (木質反光材質)
+        const laneTex = createWoodLaneTexture();
+        const laneGeo = new THREE.BoxGeometry(LANE_WIDTH, 0.2, LANE_LENGTH + 4);
+        const laneMat = new THREE.MeshStandardMaterial({
+            map: laneTex,
+            roughness: 0.22,
+            metalness: 0.08
+        });
+        const laneMesh = new THREE.Mesh(laneGeo, laneMat);
+        laneMesh.position.set(0, -0.1, -7.5);
+        laneMesh.receiveShadow = true;
+        envGroup.add(laneMesh);
+
+        // 主球道物理剛體
+        const laneBody = new CANNON.Body({
+            mass: 0,
+            material: laneMatPhys,
+            shape: new CANNON.Box(new CANNON.Vec3(LANE_WIDTH / 2, 0.1, (LANE_LENGTH + 4) / 2))
+        });
+        laneBody.position.set(0, -0.1, -7.5);
+        world.addBody(laneBody);
+
+        // B. 兩側球溝 (Gutters) 與霓虹燈條護欄
+        const gutterGeo = new THREE.BoxGeometry(GUTTER_WIDTH, 0.12, LANE_LENGTH + 2);
+        const gutterMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.5 });
+
+        [-1, 1].forEach(side => {
+            const gx = side * (LANE_WIDTH / 2 + GUTTER_WIDTH / 2);
+            const gutterMesh = new THREE.Mesh(gutterGeo, gutterMat);
+            gutterMesh.position.set(gx, -0.14, -8.2);
+            gutterMesh.receiveShadow = true;
+            envGroup.add(gutterMesh);
+
+            // 球溝底部物理碰撞板 (低於主球道 8cm)
+            const gBody = new CANNON.Body({
+                mass: 0,
+                material: laneMatPhys,
+                shape: new CANNON.Box(new CANNON.Vec3(GUTTER_WIDTH / 2, 0.06, (LANE_LENGTH + 2) / 2))
+            });
+            gBody.position.set(gx, -0.14, -8.2);
+            world.addBody(gBody);
+
+            // 球溝外側擋牆 (防止球飛出球道外)
+            const wallX = side * (LANE_WIDTH / 2 + GUTTER_WIDTH + 0.05);
+            const wallBody = new CANNON.Body({
+                mass: 0,
+                shape: new CANNON.Box(new CANNON.Vec3(0.05, 0.5, (LANE_LENGTH + 4) / 2))
+            });
+            wallBody.position.set(wallX, 0.3, -7.5);
+            world.addBody(wallBody);
+
+            // 發光霓虹燈條 (左青色、右洋紅色)
+            const neonGeo = new THREE.BoxGeometry(0.035, 0.04, LANE_LENGTH + 1.5);
+            const neonColor = side === -1 ? 0x00f3ff : 0xff00aa;
+            const neonMat = new THREE.MeshBasicMaterial({ color: neonColor });
+            const neonStrip = new THREE.Mesh(neonGeo, neonMat);
+            neonStrip.position.set(side * (LANE_WIDTH / 2 + GUTTER_WIDTH + 0.01), -0.02, -8.2);
+            envGroup.add(neonStrip);
+        });
+
+        // C. 鄰近裝飾球道 (營造大型保齡球館全景沉浸感)
+        [-2.4, 2.4].forEach(offsetX => {
+            const sideLane = new THREE.Mesh(laneGeo, laneMat);
+            sideLane.position.set(offsetX, -0.1, -7.5);
+            envGroup.add(sideLane);
+
+            const divWall = new THREE.Mesh(
+                new THREE.BoxGeometry(0.18, 0.16, LANE_LENGTH + 2),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 })
+            );
+            divWall.position.set(offsetX / 2, -0.02, -8.2);
+            envGroup.add(divWall);
+        });
+
+        // D. 球瓶區後方背板與霓虹燈箱 (Pinsetter Deck)
+        const backHeader = new THREE.Mesh(
+            new THREE.BoxGeometry(7.5, 1.3, 0.4),
+            new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3, metalness: 0.6 })
+        );
+        backHeader.position.set(0, 1.35, -18.0);
+        envGroup.add(backHeader);
+
+        // 後方發光霓虹橫條
+        const backNeon = new THREE.Mesh(
+            new THREE.BoxGeometry(7.2, 0.08, 0.44),
+            new THREE.MeshBasicMaterial({ color: 0x00f3ff })
+        );
+        backNeon.position.set(0, 0.78, -18.0);
+        envGroup.add(backNeon);
+
+        const backCurtain = new THREE.Mesh(
+            new THREE.BoxGeometry(7.5, 1.2, 0.2),
+            new THREE.MeshStandardMaterial({ color: 0x030712, roughness: 0.9 })
+        );
+        backCurtain.position.set(0, 0.4, -18.6);
+        envGroup.add(backCurtain);
+
+        // 後方物理擋板 (接住飛出的球與球瓶)
+        const backStopBody = new CANNON.Body({
+            mass: 0,
+            shape: new CANNON.Box(new CANNON.Vec3(3.5, 1.5, 0.2))
+        });
+        backStopBody.position.set(0, 0.5, -18.4);
+        world.addBody(backStopBody);
+
+        // E. 球館建築全景結構 (天花板霓虹燈拱門、休息區沙發、回球機、大螢幕)
+        const floorMesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(18, 30),
+            new THREE.MeshStandardMaterial({ color: 0x0b1120, roughness: 0.65 })
+        );
+        floorMesh.rotation.x = -Math.PI / 2;
+        floorMesh.position.set(0, -0.15, -5);
+        envGroup.add(floorMesh);
+
+        // 天花板霓虹光環拱門 (營造 360 度全景縱深感)
+        for (let z = 4; z >= -16; z -= 4) {
+            const archGroup = new THREE.Group();
+            const archMat = new THREE.MeshBasicMaterial({
+                color: z % 8 === 0 ? 0x00f3ff : 0xff00aa
+            });
+            const topBeam = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.06, 0.08), archMat);
+            topBeam.position.set(0, 3.6, z);
+            archGroup.add(topBeam);
+
+            [-4.25, 4.25].forEach(x => {
+                const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.8, 0.08), archMat);
+                pillar.position.set(x, 1.7, z);
+                archGroup.add(pillar);
+            });
+            envGroup.add(archGroup);
+        }
+
+        // 回球機 (Ball Return Machine) 位於左側助走道旁
+        const ballReturnGroup = new THREE.Group();
+        const brBody = new THREE.Mesh(
+            new THREE.BoxGeometry(0.36, 0.55, 1.3),
+            new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.25 })
+        );
+        brBody.position.y = 0.27;
+        ballReturnGroup.add(brBody);
+
+        const brTrim = new THREE.Mesh(
+            new THREE.BoxGeometry(0.38, 0.04, 1.32),
+            new THREE.MeshBasicMaterial({ color: 0xff00aa })
+        );
+        brTrim.position.y = 0.45;
+        ballReturnGroup.add(brTrim);
+
+        // 放置兩顆備用展示保齡球在回球機上
+        [0xff00aa, 0x22c55e].forEach((c, idx) => {
+            const spareBall = new THREE.Mesh(
+                new THREE.SphereGeometry(BALL_RADIUS, 20, 20),
+                new THREE.MeshStandardMaterial({ color: c, roughness: 0.15, metalness: 0.4 })
+            );
+            spareBall.position.set(0, 0.62, -0.25 + idx * 0.35);
+            ballReturnGroup.add(spareBall);
+        });
+        ballReturnGroup.position.set(-1.15, 0, 2.3);
+        envGroup.add(ballReturnGroup);
+
+        // 玩家後方休息區 (360° 轉身向後看時能看到沙發與霓虹標誌)
+        const loungeSofa = new THREE.Mesh(
+            new THREE.BoxGeometry(3.2, 0.5, 0.85),
+            new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.5 })
+        );
+        loungeSofa.position.set(0, 0.15, 5.2);
+        envGroup.add(loungeSofa);
+
+        const sofaBack = new THREE.Mesh(
+            new THREE.BoxGeometry(3.2, 0.55, 0.2),
+            new THREE.MeshStandardMaterial({ color: 0x312e81, roughness: 0.5 })
+        );
+        sofaBack.position.set(0, 0.55, 5.55);
+        envGroup.add(sofaBack);
+
+        // 後牆霓虹裝飾框
+        const backWall = new THREE.Mesh(
+            new THREE.BoxGeometry(10, 4.2, 0.2),
+            new THREE.MeshStandardMaterial({ color: 0x070b19, roughness: 0.8 })
+        );
+        backWall.position.set(0, 1.9, 6.5);
+        envGroup.add(backWall);
+
+        scene.add(envGroup);
+    }
+
+    // --- 8. 燈光系統 ---
+    function setupLights() {
+        const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e1b4b, 0.85);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+        dirLight.position.set(2.5, 6, 3);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        dirLight.shadow.camera.near = 0.5;
+        dirLight.shadow.camera.far = 30;
+        scene.add(dirLight);
+
+        // 球瓶區聚光燈 (凸顯 10 支球瓶)
+        const pinSpot = new THREE.PointLight(0xfff1f2, 1.4, 10);
+        pinSpot.position.set(0, 2.2, PIN_START_Z - 0.3);
+        scene.add(pinSpot);
+
+        // 霓虹氛圍點光源
+        const cyanGlow = new THREE.PointLight(0x00f3ff, 1.1, 14);
+        cyanGlow.position.set(-2.2, 1.8, -6);
+        scene.add(cyanGlow);
+
+        const pinkGlow = new THREE.PointLight(0xff00aa, 1.1, 14);
+        pinkGlow.position.set(2.2, 1.8, -11);
+        scene.add(pinkGlow);
+    }
+
+    // --- 9. 建立保齡球與投球瞄準引導線 ---
+    let ballMesh, ballBody, aimLine, aimArrow;
+
+    function createBowlingBall() {
+        // 保齡球網格 (帶有大理石光澤與三指孔細節)
+        const ballGeo = new THREE.SphereGeometry(BALL_RADIUS, 32, 32);
+        const ballMat = new THREE.MeshStandardMaterial({
+            color: 0x00d8ff,
+            emissive: 0x003344,
+            roughness: 0.12,
+            metalness: 0.55
+        });
+        ballMesh = new THREE.Mesh(ballGeo, ballMat);
+        ballMesh.castShadow = true;
+
+        // 裝飾指孔讓球體旋轉視覺更明顯
+        const holeMat = new THREE.MeshBasicMaterial({ color: 0x050811 });
+        const holeGeo = new THREE.CircleGeometry(0.014, 12);
+        [[0, 0.04], [-0.022, -0.015], [0.022, -0.015]].forEach(([hx, hy]) => {
+            const hole = new THREE.Mesh(holeGeo, holeMat);
+            hole.position.set(hx, hy, BALL_RADIUS + 0.001);
+            ballMesh.add(hole);
+        });
+        scene.add(ballMesh);
+
+        // 保齡球物理剛體
+        ballBody = new CANNON.Body({
+            mass: 6.8, // 標準 15 磅保齡球 (約 6.8 kg)
+            material: ballMatPhys,
+            shape: new CANNON.Sphere(BALL_RADIUS),
+            linearDamping: 0.03,
+            angularDamping: 0.05
+        });
+        world.addBody(ballBody);
+
+        // 投球軌跡預測虛線 / 光束
+        const lineGeo = new THREE.BufferGeometry();
+        const positions = new Float32Array(30 * 3);
+        lineGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        const lineMat = new THREE.LineBasicMaterial({
+            color: 0x00f3ff,
+            transparent: true,
+            opacity: 0.75
+        });
+        aimLine = new THREE.Line(lineGeo, lineMat);
+        scene.add(aimLine);
+
+        resetBallPosition();
+    }
+
+    function resetBallPosition() {
+        ballBody.velocity.set(0, 0, 0);
+        ballBody.angularVelocity.set(0, 0, 0);
+        ballBody.position.set(gameState.ballPosX, BALL_RADIUS, BALL_START_Z);
+        ballBody.quaternion.set(0, 0, 0, 1);
+        ballBody.sleep();
+
+        ballMesh.position.copy(ballBody.position);
+        ballMesh.quaternion.copy(ballBody.quaternion);
+        gameState.inGutter = false;
+        updateAimTrajectory();
+    }
+
+    // 即時更新瞄準弧線預覽
+    function updateAimTrajectory() {
+        if (!aimLine) return;
+        const visible = (gameState.phase === 'AIMING' || gameState.phase === 'CHARGING');
+        aimLine.visible = visible;
+        if (!visible) return;
+
+        const posAttr = aimLine.geometry.attributes.position;
+        const startX = gameState.ballPosX;
+        const spin = gameState.ballSpin;
+        const initialVx = spin * 1.35; // 初始側向偏角
+        const curveFactor = -spin * 1.65; // 旋轉產生的回勾弧線 (Hook)
+
+        for (let i = 0; i < 30; i++) {
+            const t = i / 29; // 0 ~ 1 延伸至球瓶區
+            const z = BALL_START_Z + t * (PIN_START_Z - BALL_START_Z);
+            // 二次曲線模擬保齡球先外飄再內切 (Hook) 的真實軌跡
+            const x = startX + initialVx * t + curveFactor * (t * t);
+            posAttr.setXYZ(i, x, 0.015, z);
+        }
+        posAttr.needsUpdate = true;
+    }
+
+    // --- 10. 建立 10 支標準三角形排列保齡球瓶 (Pins) ---
+    const pins = []; // { mesh, body, initPos, knocked }
+    const PIN_HEIGHT = 0.38;
+    const PIN_RADIUS = 0.058;
+
+    function createPinGeometry() {
+        // 使用 LatheGeometry 車削出真實保齡球瓶曲線造型
+        const points = [
+            new THREE.Vector2(0.00, 0.00),
+            new THREE.Vector2(0.032, 0.00),
+            new THREE.Vector2(0.056, 0.09),
+            new THREE.Vector2(0.060, 0.15),
+            new THREE.Vector2(0.042, 0.23),
+            new THREE.Vector2(0.024, 0.28),
+            new THREE.Vector2(0.034, 0.34),
+            new THREE.Vector2(0.026, 0.375),
+            new THREE.Vector2(0.00, 0.38)
+        ];
+        return new THREE.LatheGeometry(points, 20);
+    }
+
+    function initPins() {
+        const pinGeo = createPinGeometry();
+        const pinTex = createPinTexture();
+        const pinMat = new THREE.MeshStandardMaterial({
+            map: pinTex,
+            roughness: 0.22,
+            metalness: 0.1
+        });
+
+        // 標準 10 瓶正三角形座標 (行距 0.26m, 列距 0.30m)
+        const rowSpacing = 0.26;
+        const colSpacing = 0.30;
+        let pinIndex = 0;
+
+        for (let row = 0; row < 4; row++) {
+            const numInRow = row + 1;
+            const z = PIN_START_Z - row * rowSpacing;
+            const startX = -((numInRow - 1) * colSpacing) / 2;
+
+            for (let col = 0; col < numInRow; col++) {
+                const x = startX + col * colSpacing;
+                const initPos = new THREE.Vector3(x, 0, z);
+
+                const mesh = new THREE.Mesh(pinGeo, pinMat);
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+                mesh.position.copy(initPos);
+                scene.add(mesh);
+
+                // Cannon.js 圓柱剛體 (中心點在半高處)
+                const body = new CANNON.Body({
+                    mass: 1.55, // 標準球瓶約 1.55 kg
+                    material: pinMatPhys,
+                    shape: new CANNON.Cylinder(PIN_RADIUS * 0.75, PIN_RADIUS, PIN_HEIGHT, 12),
+                    linearDamping: 0.08,
+                    angularDamping: 0.12
+                });
+                // 修正 Cannon Cylinder 預設朝向使其垂直站立
+                const quat = new CANNON.Quaternion();
+                quat.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
+                body.shapeOrientations[0].copy(quat);
+
+                body.position.set(x, PIN_HEIGHT / 2 + 0.002, z);
+                body.allowSleep = true;
+                body.sleepSpeedLimit = 0.15;
+                body.sleepTimeLimit = 0.5;
+
+                // 監聽球瓶碰撞事件觸發清脆音效與鏡頭微震動
+                body.addEventListener('collide', (e) => {
+                    const relVel = e.contact.getImpactVelocityAlongNormal();
+                    if (Math.abs(relVel) > 1.4) {
+                        const now = performance.now();
+                        if (now - gameState.lastHitSoundTime > 45) {
+                            sound.playPinHit(Math.min(Math.abs(relVel) / 10, 1));
+                            gameState.lastHitSoundTime = now;
+                        }
+                        if (Math.abs(relVel) > 4.5) {
+                            gameState.cameraShake = Math.min(gameState.cameraShake + 0.035, 0.09);
+                        }
+                    }
+                });
+
+                world.addBody(body);
+                pins.push({ id: pinIndex++, mesh, body, initPos, knocked: false });
+            }
+        }
+    }
+
+    // 重置所有 10 支球瓶 (新的一局或第 10 局全倒後)
+    function resetAllPins() {
+        pins.forEach(p => {
+            p.knocked = false;
+            p.mesh.visible = true;
+            if (!world.bodies.includes(p.body)) {
+                world.addBody(p.body);
+            }
+            p.body.velocity.set(0, 0, 0);
+            p.body.angularVelocity.set(0, 0, 0);
+            p.body.position.set(p.initPos.x, PIN_HEIGHT / 2 + 0.002, p.initPos.z);
+            p.body.quaternion.set(0, 0, 0, 1);
+            p.body.sleep();
+            p.mesh.position.copy(p.initPos);
+            p.mesh.quaternion.set(0, 0, 0, 1);
+        });
+    }
+
+    // 清除已倒下的球瓶 (同一局的第 2 球補中前)
+    function clearKnockedPins() {
+        pins.forEach(p => {
+            if (p.knocked) {
+                p.mesh.visible = false;
+                world.removeBody(p.body);
+            } else {
+                // 扶正未倒下的球瓶
+                p.body.velocity.set(0, 0, 0);
+                p.body.angularVelocity.set(0, 0, 0);
+                p.body.position.set(p.initPos.x, PIN_HEIGHT / 2 + 0.002, p.initPos.z);
+                p.body.quaternion.set(0, 0, 0, 1);
+                p.body.sleep();
+            }
+        });
+    }
+
+    // 判定單支球瓶是否已傾倒
+    function isPinKnockedOver(pin) {
+        if (pin.knocked) return true;
+        // 計算球瓶本地 Y 軸在世界座標中的傾斜程度
+        const upVec = new CANNON.Vec3(0, 1, 0);
+        const worldUp = pin.body.quaternion.vmult(upVec);
+        const tilted = worldUp.y < 0.68; // 傾斜超過約 47 度視為倒下
+        const fallenOff = pin.body.position.y < 0.02 || Math.abs(pin.body.position.x) > 0.75;
+        return tilted || fallenOff;
+    }
+
+    // --- 11. 投球執行與旋轉弧線物理 ---
+    function releaseBowlingBall() {
+        if (gameState.phase !== 'CHARGING' && gameState.phase !== 'AIMING') return;
+
+        const powerRatio = Math.max(0.25, gameState.chargePower / 100);
+        gameState.phase = 'ROLLING';
+        gameState.rollStartTime = performance.now();
+        aimLine.visible = false;
+
+        ballBody.wakeUp();
+        // 向前速度 (11 ~ 21 m/s)
+        const forwardSpeed = 11.0 + powerRatio * 10.5;
+        const initialVx = gameState.ballSpin * 1.45;
+
+        ballBody.velocity.set(initialVx, 0, -forwardSpeed);
+        // 施加側旋角速度，配合每幀 Magnus/摩擦力模擬真實保齡球 Hook 弧線
+        ballBody.angularVelocity.set(-forwardSpeed / BALL_RADIUS, -gameState.ballSpin * 18, -gameState.ballSpin * 12);
+
+        sound.startRoll();
+        updateHUDState();
+    }
+
+    // --- 12. 360° 全景環顧控制與 WebXR VR 支援 ---
+    let isDraggingLook = false;
+    let prevPointerX = 0;
+    let prevPointerY = 0;
+    let yawAngle = 0;
+    let pitchAngle = -0.14;
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+        if (gameState.isInVR) return;
+        isDraggingLook = true;
+        prevPointerX = e.clientX;
+        prevPointerY = e.clientY;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+        if (!isDraggingLook || gameState.isInVR) return;
+        const dx = e.clientX - prevPointerX;
+        const dy = e.clientY - prevPointerY;
+        prevPointerX = e.clientX;
+        prevPointerY = e.clientY;
+
+        const sensitivity = gameState.cameraMode === 'PANORAMA' ? 0.0055 : 0.0028;
+        yawAngle -= dx * sensitivity;
+        pitchAngle = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitchAngle - dy * sensitivity));
+
+        // 投球追蹤模式下限制左右轉頭幅度，全景模式則可 360 度無限制環顧
+        if (gameState.cameraMode === 'FOLLOW') {
+            yawAngle = Math.max(-0.85, Math.min(0.85, yawAngle));
+        }
+    });
+
+    window.addEventListener('pointerup', () => {
+        isDraggingLook = false;
+    });
+
+    // WebXR VR 模式按鈕處理
+    const btnVR = document.getElementById('btn-vr');
+    const vrBtnText = document.getElementById('vr-btn-text');
+    let currentXRSession = null;
+
+    btnVR.addEventListener('click', async () => {
+        if (!('xr' in navigator)) {
+            showBanner('不支援 WebXR', '目前瀏覽器不支援 VR 頭顯，已為您啟用 360° 全景模式！');
+            switchCameraMode('PANORAMA');
+            return;
+        }
+        try {
+            const supported = await navigator.xr.isSessionSupported('immersive-vr');
+            if (!supported) {
+                showBanner('未偵測到 VR 裝置', '已切換至「360° 全景環顧模式」，拖曳畫面即可體驗！');
+                switchCameraMode('PANORAMA');
+                return;
+            }
+            if (!currentXRSession) {
+                const session = await navigator.xr.requestSession('immersive-vr', {
+                    optionalFeatures: ['local-floor', 'bounded-floor']
+                });
+                renderer.xr.setSession(session);
+                currentXRSession = session;
+                gameState.isInVR = true;
+                vrBtnText.textContent = '退出 VR 模式';
+                session.addEventListener('end', () => {
+                    currentXRSession = null;
+                    gameState.isInVR = false;
+                    vrBtnText.textContent = '進入 VR 模式';
+                });
+            } else {
+                await currentXRSession.end();
+            }
+        } catch (err) {
+            showBanner('360° 全景模式', '已切換至桌面/行動裝置 360 度全景視角');
+            switchCameraMode('PANORAMA');
+        }
+    });
+
+    function switchCameraMode(forceMode = null) {
+        if (forceMode) {
+            gameState.cameraMode = forceMode;
+        } else {
+            gameState.cameraMode = gameState.cameraMode === 'FOLLOW' ? 'PANORAMA' : 'FOLLOW';
+        }
+        const icon = document.getElementById('cam-mode-icon');
+        const text = document.getElementById('cam-mode-text');
+        const hint = document.getElementById('panorama-hint');
+
+        if (gameState.cameraMode === 'PANORAMA') {
+            icon.textContent = '🌐';
+            text.textContent = '視角：360° 全景';
+            hint.classList.remove('hidden');
+        } else {
+            icon.textContent = '🎥';
+            text.textContent = '視角：投球追蹤';
+            hint.classList.add('hidden');
+            yawAngle = 0;
+            pitchAngle = -0.14;
+        }
+    }
+
+    document.getElementById('btn-cam-mode').addEventListener('click', () => switchCameraMode());
+
+    // --- 13. UI 介面綁定、計分板渲染與輸入控制 ---
+    const sliderPos = document.getElementById('slider-pos');
+    const sliderSpin = document.getElementById('slider-spin');
+    const posVal = document.getElementById('pos-val');
+    const spinVal = document.getElementById('spin-val');
+    const powerBarFill = document.getElementById('power-bar-fill');
+    const powerPct = document.getElementById('power-pct');
+    const btnThrow = document.getElementById('btn-throw');
+
+    sliderPos.addEventListener('input', (e) => {
+        if (gameState.phase !== 'AIMING') return;
+        gameState.ballPosX = parseFloat(e.target.value) * (LANE_WIDTH / 2 - BALL_RADIUS);
+        const pct = Math.round(parseFloat(e.target.value) * 100);
+        posVal.textContent = pct === 0 ? '中央' : (pct < 0 ? `偏左 ${Math.abs(pct)}%` : `偏右 ${pct}%`);
+        resetBallPosition();
+    });
+
+    sliderSpin.addEventListener('input', (e) => {
+        if (gameState.phase !== 'AIMING') return;
+        gameState.ballSpin = parseFloat(e.target.value);
+        const deg = Math.round(gameState.ballSpin * 25);
+        spinVal.textContent = deg === 0 ? '直線 0°' : (deg < 0 ? `左曲 ${Math.abs(deg)}°` : `右曲 ${deg}°`);
+        updateAimTrajectory();
+    });
+
+    // 蓄力開始與釋放
+    function startCharging() {
+        if (gameState.phase !== 'AIMING') return;
+        sound.init();
+        gameState.phase = 'CHARGING';
+        gameState.chargePower = 15;
+        gameState.chargeDir = 1;
+        btnThrow.textContent = '放開立即投出！';
+        btnThrow.classList.add('from-pink-500', 'to-amber-400');
+    }
+
+    function endChargingAndThrow() {
+        if (gameState.phase !== 'CHARGING') return;
+        btnThrow.innerHTML = '按住蓄力投球<span class="kbd"> (SPACE)</span>';
+        btnThrow.classList.remove('from-pink-500', 'to-amber-400');
+        releaseBowlingBall();
+    }
+
+    btnThrow.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        startCharging();
+    });
+    window.addEventListener('pointerup', () => {
+        if (gameState.phase === 'CHARGING') endChargingAndThrow();
+    });
+
+    window.addEventListener('pointercancel', () => {
+        isDraggingLook = false;
+        endChargingAndThrow();
+    });
+    btnThrow.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // 鍵盤操作支援 (A/D 移動站位、左右鍵調弧線、空白鍵蓄力投球)
+    window.addEventListener('keydown', (e) => {
+        if (gameState.phase === 'AIMING') {
+            if (e.code === 'KeyA') {
+                sliderPos.value = Math.max(-0.85, parseFloat(sliderPos.value) - 0.08);
+                sliderPos.dispatchEvent(new Event('input'));
+            } else if (e.code === 'KeyD') {
+                sliderPos.value = Math.min(0.85, parseFloat(sliderPos.value) + 0.08);
+                sliderPos.dispatchEvent(new Event('input'));
+            } else if (e.code === 'ArrowLeft') {
+                sliderSpin.value = Math.max(-1, parseFloat(sliderSpin.value) - 0.1);
+                sliderSpin.dispatchEvent(new Event('input'));
+            } else if (e.code === 'ArrowRight') {
+                sliderSpin.value = Math.min(1, parseFloat(sliderSpin.value) + 0.1);
+                sliderSpin.dispatchEvent(new Event('input'));
+            }
+        }
+        if (e.code === 'Space' && !e.repeat) {
+            e.preventDefault();
+            startCharging();
+        }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space') {
+            e.preventDefault();
+            endChargingAndThrow();
+        }
+    });
+
+    // 音效與重新開始按鈕
+    const btnSound = document.getElementById('btn-sound');
+    btnSound.addEventListener('click', () => {
+        const on = sound.toggle();
+        btnSound.textContent = on ? '🔊' : '🔇';
+    });
+
+    function restartFullGame() {
+        scorer.reset();
+        gameState.phase = 'AIMING';
+        gameState.ballPosX = 0;
+        gameState.ballSpin = 0;
+        gameState.chargePower = 0;
+        sliderPos.value = 0;
+        sliderSpin.value = 0;
+        posVal.textContent = '中央';
+        spinVal.textContent = '直線 0°';
+        powerBarFill.style.width = '0%';
+        powerPct.textContent = '0%';
+        document.getElementById('gameover-modal').classList.add('hidden');
+        resetAllPins();
+        resetBallPosition();
+        renderScoreboard();
+        updateHUDState();
+    }
+
+    document.getElementById('btn-restart').addEventListener('click', restartFullGame);
+    document.getElementById('btn-modal-restart').addEventListener('click', restartFullGame);
+
+    // 動態大字橫幅提示
+    let bannerTimeout = null;
+    function showBanner(title, sub) {
+        const banner = document.getElementById('event-banner');
+        document.getElementById('banner-title').textContent = title;
+        document.getElementById('banner-sub').textContent = sub;
+
+        banner.classList.remove('hidden', 'animate-banner');
+        void banner.offsetWidth; // 觸發重繪重啟動畫
+        banner.classList.add('animate-banner');
+
+        clearTimeout(bannerTimeout);
+        bannerTimeout = setTimeout(() => {
+            banner.classList.add('hidden');
+        }, 2200);
+    }
+
+    // 渲染 10 局標準計分板 UI
+    function renderScoreboard() {
+        const grid = document.getElementById('scoreboard-grid');
+        grid.innerHTML = '';
+
+        for (let i = 0; i < 10; i++) {
+            const f = scorer.frames[i];
+            const isCurrent = (!scorer.gameOver && scorer.currentFrame === i);
+            const cell = document.createElement('div');
+            cell.className = `flex flex-col justify-between ${isCurrent ? 'bg-cyan-500/20' : ''}`;
+
+            // 局數標頭
+            const header = document.createElement('div');
+            header.className = 'text-[10px] sm:text-xs font-orbitron text-slate-400 bg-slate-950/60 py-0.5 border-b border-cyan-500/20';
+            header.textContent = i + 1;
+            cell.appendChild(header);
+
+            // 單球格顯示 (支援 X, /, -)
+            const rollsRow = document.createElement('div');
+            rollsRow.className = `grid ${i === 9 ? 'grid-cols-3' : 'grid-cols-2'} text-xs sm:text-sm font-orbitron font-bold h-6 items-center`;
+
+            const formatMark = (val, prevVal = null, isFirst = true) => {
+                if (val === null) return '';
+                if (isFirst) return val === 10 ? '<span class="text-pink-400">X</span>' : (val === 0 ? '-' : val);
+                if (val === 10) return '<span class="text-pink-400">X</span>';
+                if (prevVal !== null && prevVal < 10 && prevVal + val === 10) return '<span class="text-cyan-300">/</span>';
+                return val === 0 ? '-' : val;
+            };
+
+            const r1Html = formatMark(f.r1, null, true);
+            const r2Html = (i < 9 && f.r1 === 10) ? '' : formatMark(f.r2, f.r1, i === 9 && f.r1 === 10);
+
+            rollsRow.innerHTML = `
+                <div>${r1Html}</div>
+                <div class="border-l border-b border-cyan-500/20 h-full flex items-center justify-center bg-slate-900/40">${r2Html}</div>
+                ${i === 9 ? `<div class="border-l border-b border-cyan-500/20 h-full flex items-center justify-center bg-slate-900/40">${formatMark(f.r3, f.r2, f.r2 === 10 || (f.r1 + f.r2 === 10))}</div>` : ''}
+            `;
+            cell.appendChild(rollsRow);
+
+            // 累計總分
+            const scoreDiv = document.createElement('div');
+            scoreDiv.className = 'text-xs sm:text-base font-orbitron font-black text-white py-1 h-7';
+            scoreDiv.textContent = f.cumulative !== null ? f.cumulative : '';
+            cell.appendChild(scoreDiv);
+
+            grid.appendChild(cell);
+        }
+
+        // 第 11 格：總分顯示欄
+        const totalCell = document.createElement('div');
+        totalCell.className = 'flex flex-col justify-between bg-gradient-to-b from-pink-950/50 to-slate-900/80';
+        totalCell.innerHTML = `
+            <div class="text-[10px] sm:text-xs font-orbitron text-pink-300 bg-slate-950/80 py-0.5 border-b border-pink-500/30">TOTAL</div>
+            <div class="flex-1 flex items-center justify-center text-sm sm:text-xl font-orbitron font-black text-cyan-300 neon-text-cyan">
+                ${scorer.getTotalScore()}
+            </div>
+        `;
+        grid.appendChild(totalCell);
+    }
+
+    function updateHUDState() {
+        const turnStatus = document.getElementById('turn-status');
+        const controlsDisabled = (gameState.phase !== 'AIMING' && gameState.phase !== 'CHARGING');
+        sliderPos.disabled = controlsDisabled;
+        sliderSpin.disabled = controlsDisabled;
+        btnThrow.disabled = controlsDisabled;
+        btnThrow.style.opacity = controlsDisabled ? '0.45' : '1';
+
+        if (!scorer.gameOver) {
+            turnStatus.textContent = `第 ${scorer.currentFrame + 1} 局 - 第 ${scorer.rollInFrame + 1} 球`;
+        } else {
+            turnStatus.textContent = '比賽結束';
+        }
+    }
+
+    // --- 14. 回合結算流程 (計算倒瓶數、判定 Strike/Spare、切換下一球) ---
+    function finalizeRoll() {
+        sound.stopRoll();
+        let newlyKnocked = 0;
+
+        pins.forEach(p => {
+            if (!p.knocked && isPinKnockedOver(p)) {
+                p.knocked = true;
+                newlyKnocked++;
+            }
+        });
+
+        const prevFrame = scorer.currentFrame;
+        const prevRoll = scorer.rollInFrame;
+        const fBefore = { ...scorer.frames[prevFrame] };
+
+        scorer.recordRoll(newlyKnocked);
+        renderScoreboard();
+
+        // 顯示事件特效橫幅
+        if (newlyKnocked === 10 && (prevRoll === 0 || (prevFrame === 9 && (fBefore.r1 === 10 || fBefore.r1 + fBefore.r2 === 10)))) {
+            showBanner('STRIKE! ⚡', '全倒！完美一擊！');
+            sound.playFanfare(true);
+            gameState.cameraShake = 0.12;
+        } else if (prevRoll === 1 && prevFrame < 9 && (fBefore.r1 + newlyKnocked === 10)) {
+            showBanner('SPARE! ✨', '補中！全數清除！');
+            sound.playFanfare(false);
+        } else if (prevFrame === 9 && prevRoll === 1 && fBefore.r1 < 10 && fBefore.r1 + newlyKnocked === 10) {
+            showBanner('SPARE! ✨', '第 10 局補中！獲得獎勵第 3 球！');
+            sound.playFanfare(false);
+        } else if (gameState.inGutter && newlyKnocked === 0) {
+            showBanner('GUTTER 洗溝', '球掉進球溝了，再接再厲！');
+        } else if (newlyKnocked > 0) {
+            showBanner(`${newlyKnocked} PINS`, `擊倒 ${newlyKnocked} 支球瓶！`);
+        }
+
+        // 檢查遊戲是否結束
+        if (scorer.gameOver) {
+            gameState.phase = 'GAMEOVER';
+            updateHUDState();
+            setTimeout(() => {
+                const total = scorer.getTotalScore();
+                document.getElementById('final-score-display').textContent = total;
+                let rank = '稱號：保齡球新星';
+                if (total >= 240) rank = '稱號：傳奇職業大師 👑';
+                else if (total >= 180) rank = '稱號：霓虹球場菁英 🔥';
+                else if (total >= 120) rank = '稱號：穩健好手 🎳';
+                document.getElementById('final-rank-text').textContent = rank;
+                document.getElementById('gameover-modal').classList.remove('hidden');
+            }, 1300);
+            return;
+        }
+
+        // 決定是否重置全部球瓶或僅清除倒下球瓶
+        const frameChanged = (scorer.currentFrame !== prevFrame);
+        if (frameChanged) {
+            resetAllPins();
+        } else {
+            // 第 10 局若前球已清空所有球瓶，則重新擺滿 10 支
+            const allDown = pins.every(p => p.knocked);
+            if (allDown) {
+                resetAllPins();
+            } else {
+                clearKnockedPins();
+            }
+        }
+
+        // 重置球體與蓄力狀態準備下一球
+        gameState.chargePower = 0;
+        powerBarFill.style.width = '0%';
+        powerPct.textContent = '0%';
+        gameState.phase = 'AIMING';
+        resetBallPosition();
+        updateHUDState();
+    }
+
+    // --- 15. 主動畫與物理步進迴圈 ---
+    const clock = new THREE.Clock();
+
+    function animate() {
+        const dt = Math.min(clock.getDelta(), 0.05);
+
+        // A. 蓄力條來回擺動邏輯
+        if (gameState.phase === 'CHARGING') {
+            gameState.chargePower += gameState.chargeDir * 115 * dt;
+            if (gameState.chargePower >= 100) {
+                gameState.chargePower = 100;
+                gameState.chargeDir = -1;
+            } else if (gameState.chargePower <= 15) {
+                gameState.chargePower = 15;
+                gameState.chargeDir = 1;
+            }
+            powerBarFill.style.width = `${gameState.chargePower}%`;
+            powerPct.textContent = `${Math.round(gameState.chargePower)}%`;
+        }
+
+        // B. 滾球物理與旋轉弧線 (Hook) 模擬
+        if (gameState.phase === 'ROLLING' || gameState.phase === 'SETTLING') {
+            // 檢查是否落入左右球溝 (Gutter)
+            if (!gameState.inGutter && Math.abs(ballBody.position.x) > LANE_WIDTH / 2 + 0.02 && ballBody.position.z > PIN_START_Z - 0.5) {
+                gameState.inGutter = true;
+                sound.playGutter();
+            }
+
+            // 若球還在主球道上，根據側旋量施加漸進的 Hook 回勾側向力
+            if (!gameState.inGutter && ballBody.position.z < -4.0 && ballBody.position.z > PIN_START_Z) {
+                const hookForceX = -gameState.ballSpin * 16.5;
+                ballBody.applyForce(new CANNON.Vec3(hookForceX, 0, 0), ballBody.position);
+            }
+
+            const speed = ballBody.velocity.length();
+            sound.updateRoll(speed);
+
+            // 判斷何時進入球瓶區並開始結算計時
+            if (gameState.phase === 'ROLLING') {
+                const elapsed = (performance.now() - gameState.rollStartTime) / 1000;
+                if (ballBody.position.z <= PIN_START_Z + 0.3 || elapsed > 3.6 || speed < 0.8) {
+                    gameState.phase = 'SETTLING';
+                    gameState.settleTimer = 2.1; // 給予 2.1 秒讓球瓶完成連鎖撞擊與傾倒
+                    sound.stopRoll();
+                }
+            } else if (gameState.phase === 'SETTLING') {
+                gameState.settleTimer -= dt;
+                if (gameState.settleTimer <= 0) {
+                    finalizeRoll();
+                }
+            }
+        }
+
+        // C. 物理世界步進與 3D 網格同步
+        world.step(1 / 60, dt, 3);
+
+        if (ballMesh && ballBody) {
+            ballMesh.position.copy(ballBody.position);
+            ballMesh.quaternion.copy(ballBody.quaternion);
+        }
+
+        pins.forEach(p => {
+            if (p.mesh.visible) {
+                p.mesh.position.copy(p.body.position);
+                p.mesh.quaternion.copy(p.body.quaternion);
+            }
+        });
+
+        // D. 攝影機動態追蹤與 360° 全景視角更新
+        updateCamera(dt);
+
+        renderer.render(scene, camera);
+    }
+
+    function updateCamera(dt) {
+        // 鏡頭微震動衰減
+        let shakeX = 0, shakeY = 0;
+        if (gameState.cameraShake > 0) {
+            shakeX = (Math.random() - 0.5) * gameState.cameraShake;
+            shakeY = (Math.random() - 0.5) * gameState.cameraShake;
+            gameState.cameraShake = Math.max(0, gameState.cameraShake - dt * 0.35);
+        }
+
+        if (gameState.isInVR) {
+            // WebXR VR 模式下由頭顯控制視角旋轉，Rig 定位於發球線後方
+            cameraRig.position.set(gameState.ballPosX * 0.5, 0, 2.6);
+            return;
+        }
+
+        if (gameState.cameraMode === 'PANORAMA') {
+            // 360° 全景環顧模式：站在發球線前，可自由 360 度環顧整座保齡球館
+            cameraRig.position.set(0 + shakeX, 1.55 + shakeY, 2.2);
+            const euler = new THREE.Euler(pitchAngle, yawAngle, 0, 'YXZ');
+            camera.quaternion.setFromEuler(euler);
+        } else {
+            // 投球動態跟隨模式
+            let targetX = gameState.ballPosX * 0.45;
+            let targetY = 1.42;
+            let targetZ = 3.05;
+
+            if (gameState.phase === 'ROLLING' || gameState.phase === 'SETTLING') {
+                // 鏡頭平順跟隨保齡球衝向球瓶，並在球瓶區前停住觀賞撞擊
+                targetZ = Math.max(PIN_START_Z + 4.8, ballMesh.position.z + 2.8);
+                targetX = ballMesh.position.x * 0.55;
+                targetY = 1.25;
+            }
+
+            cameraRig.position.x += (targetX - cameraRig.position.x) * 6 * dt;
+            cameraRig.position.y += (targetY - cameraRig.position.y) * 6 * dt;
+            cameraRig.position.z += (targetZ - cameraRig.position.z) * 6 * dt;
+
+            cameraRig.position.x += shakeX;
+            cameraRig.position.y += shakeY;
+
+            const euler = new THREE.Euler(pitchAngle, yawAngle, 0, 'YXZ');
+            camera.quaternion.setFromEuler(euler);
+        }
+    }
+
+    // --- 16. RWD：畫面自適應與啟動入口 ---
+    const hudTop = document.getElementById('hud-top');
+    const controlsPanel = document.getElementById('controls-panel');
+    const BASE_FOV = 62;
+
+    // 把「球瓶到保齡球」這段畫面放進上下 HUD 之間的空白區
+    function fitView() {
+        if (renderer.xr.isPresenting) return;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const top = hudTop.offsetHeight;
+        const free = Math.max(h - top - controlsPanel.offsetHeight, h * 0.3);
+        const PIN_TAN = 0.075;   // 球瓶相對畫面中心的仰角 (tan)
+        const BALL_TAN = -0.62;  // 保齡球相對畫面中心的俯角 (tan)
+        const baseK = (h / 2) / Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2));
+        const k = Math.min(baseK, free * 0.84 / (PIN_TAN - BALL_TAN)); // 每單位 tan 的像素數
+
+        document.documentElement.style.setProperty('--hud-h', `${top}px`);
+        renderer.setSize(w, h);
+        camera.aspect = w / h;
+        camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(h / (2 * k)));
+        const pinY = top + free * 0.12;
+        camera.setViewOffset(w, h, 0, h / 2 - PIN_TAN * k - pinY, w, h);
+    }
+
+    window.addEventListener('resize', fitView);
+    if ('ResizeObserver' in window) {
+        const observer = new ResizeObserver(fitView);
+        observer.observe(hudTop);
+        observer.observe(controlsPanel);
+    }
+    renderer.xr.addEventListener('sessionstart', () => camera.clearViewOffset());
+    renderer.xr.addEventListener('sessionend', () => setTimeout(fitView, 0));
+
+    // --- 17. PWA：Service Worker 與安裝按鈕 ---
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW 註冊失敗', err));
+        });
+    }
+
+    const btnInstall = document.getElementById('btn-install');
+    const isStandalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    let installPrompt = null;
+
+    if (isIOS && !isStandalone) btnInstall.hidden = false;
+    window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        installPrompt = e;
+        btnInstall.hidden = false;
+    });
+    window.addEventListener('appinstalled', () => { btnInstall.hidden = true; });
+    btnInstall.addEventListener('click', async () => {
+        if (installPrompt) {
+            installPrompt.prompt();
+            await installPrompt.userChoice;
+            installPrompt = null;
+            btnInstall.hidden = true;
+        } else {
+            showBanner('加入主畫面', '點瀏覽器的「分享」，再選「加入主畫面」');
+        }
+    });
+
+    window.onload = function () {
+        buildBowlingAlleyEnvironment();
+        setupLights();
+        createBowlingBall();
+        initPins();
+        renderScoreboard();
+        updateHUDState();
+        fitView();
+
+        // 使用 Three.js 官方支援 WebXR 的 setAnimationLoop
+        renderer.setAnimationLoop(animate);
+    };
+    </script>
+</body>
+</html>
